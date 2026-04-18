@@ -27,6 +27,7 @@
       font-family: Arial, Helvetica, sans-serif;
       color: var(--text);
       padding: 16px;
+      position: relative;
     }
 
     .game-wrap {
@@ -45,6 +46,28 @@
       gap: 12px;
       margin-bottom: 12px;
       font-size: 14px;
+    }
+
+    .back-btn {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background: var(--accent);
+      color: white;
+      text-decoration: none;
+      border-radius: 6px;
+      font-size: 13px;
+      transition: all 0.2s ease;
+      z-index: 100;
+    }
+
+    .back-btn:hover {
+      background: #16a34a;
+      transform: translateY(-1px);
     }
 
     .score {
@@ -97,6 +120,7 @@
   </style>
 </head>
 <body>
+  <a href="index.html" class="back-btn">Back to Games</a>
   <main class="game-wrap">
     <div class="topbar">
       <div>Score: <span id="score" class="score">0</span></div>
