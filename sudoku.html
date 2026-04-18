@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sudoku +20 Phase</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #eef3ff;
+      --panel: #ffffff;
+      --line: #ccd7ee;
+      --line-strong: #8da3d2;
+      --text: #18233d;
+      --muted: #5d6f96;
+      --accent: #2f6de1;
+      --ok: #0f9d58;
+      --bad: #d93025;
+      --cell: #f7f9ff;
+      --fixed: #2f5fcc;
+      --filled: #1b2642;
+      --highlight: #dbe8ff;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #dce8ff, var(--bg) 58%);
+      color: var(--text);
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    .app {
+      min-height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 10px;
+      box-sizing: border-box;
+    }
+
+    .panel {
+      width: min(90vw, 520px);
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 14px 34px rgba(34, 65, 132, 0.16);
+      padding: 12px;
+    }
+
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .badge {
+      background: #f2f6ff;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 5px 9px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .badge strong {
+      color: var(--text);
+      margin-left: 5px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: #f4f7ff;
+      color: var(--text);
+      border-radius: 9px;
+      padding: 7px 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    button:hover {
+      border-color: var(--line-strong);
+      background: #e8efff;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 0;
+      width: min(100%, min(72vh, 430px));
+      margin-inline: auto;
+      aspect-ratio: 1 / 1;
+      border: 2px solid var(--line-strong);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--line);
+      user-select: none;
+    }
+
+    .cell {
+      background: var(--cell);
+      border: 1px solid var(--line);
+      display: grid;
+      place-items: center;
+      font-size: clamp(16px, 2.3vw, 24px);
+      font-weight: 700;
+      color: var(--filled);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .cell.fixed {
+      color: var(--fixed);
+      background: #edf3ff;
+    }
+
+    .cell.selected {
+      background: var(--highlight);
+    }
+
+    .cell.conflict {
+      color: #fff;
+      background: color-mix(in srgb, var(--bad) 40%, var(--cell) 60%);
+    }
+
+    .thick-r {
+      border-right: 2px solid var(--line-strong) !important;
+    }
+
+    .thick-b {
+      border-bottom: 2px solid var(--line-strong) !important;
+    }
+
+    .numbers {
+      margin-top: 9px;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+    }
+
+    .msg {
+      margin-top: 9px;
+      min-height: 24px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .msg.ok { color: var(--ok); }
+    .msg.bad { color: var(--bad); }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="panel">
+      <div class="top">
+        <div class="stats">
+          <div class="badge">Phase<strong id="phase">1</strong></div>
+          <div class="badge">Score<strong id="score">0</strong></div>
+          <div class="badge">Best<strong id="best">0</strong></div>
+        </div>
+        <div class="actions">
+          <button id="new-game">New Game</button>
+          <button id="check">Check</button>
+          <button id="clear">Clear Cell</button>
+        </div>
+      </div>
+
+      <div id="grid" class="grid" aria-label="Sudoku grid"></div>
+
+      <div class="numbers" id="numbers"></div>
+      <div id="message" class="msg">Fill all empty cells. Completing a board gives <strong>+20</strong> and moves to next phase.</div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const gridEl = document.getElementById("grid");
+      const numbersEl = document.getElementById("numbers");
+      const msgEl = document.getElementById("message");
+      const phaseEl = document.getElementById("phase");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+
+      const btnNew = document.getElementById("new-game");
+      const btnCheck = document.getElementById("check");
+      const btnClear = document.getElementById("clear");
+
+      const state = {
+        solution: Array.from({ length: 9 }, () => Array(9).fill(0)),
+        puzzle: Array.from({ length: 9 }, () => Array(9).fill(0)),
+        board: Array.from({ length: 9 }, () => Array(9).fill(0)),
+        fixed: Array.from({ length: 9 }, () => Array(9).fill(false)),
+        selected: null,
+        phase: 1,
+        score: 0,
+        best: Number(localStorage.getItem("sudoku_best_score")) || 0
+      };
+      bestEl.textContent = String(state.best);
+
+      function shuffle(arr) {
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+      }
+
+      function isValid(board, row, col, num) {
+        for (let c = 0; c < 9; c++) {
+          if (board[row][c] === num) return false;
+        }
+        for (let r = 0; r < 9; r++) {
+          if (board[r][col] === num) return false;
+        }
+        const br = Math.floor(row / 3) * 3;
+        const bc = Math.floor(col / 3) * 3;
+        for (let r = br; r < br + 3; r++) {
+          for (let c = bc; c < bc + 3; c++) {
+            if (board[r][c] === num) return false;
+          }
+        }
+        return true;
+      }
+
+      function solve(board) {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (board[r][c] === 0) {
+              const nums = shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+              for (const n of nums) {
+                if (isValid(board, r, c, n)) {
+                  board[r][c] = n;
+                  if (solve(board)) return true;
+                  board[r][c] = 0;
+                }
+              }
+              return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      function cloneBoard(board) {
+        return board.map((row) => row.slice());
+      }
+
+      function buildPuzzleFromSolution(solution, empties) {
+        const puzzle = cloneBoard(solution);
+        const coords = [];
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) coords.push([r, c]);
+        }
+        shuffle(coords);
+        for (let i = 0; i < empties; i++) {
+          const [r, c] = coords[i];
+          puzzle[r][c] = 0;
+        }
+        return puzzle;
+      }
+
+      function generatePuzzle() {
+        const fresh = Array.from({ length: 9 }, () => Array(9).fill(0));
+        solve(fresh);
+        state.solution = cloneBoard(fresh);
+
+        // Increase challenge slightly as phase rises.
+        const empties = Math.min(56, 36 + state.phase * 2);
+        state.puzzle = buildPuzzleFromSolution(state.solution, empties);
+        state.board = cloneBoard(state.puzzle);
+        state.fixed = state.puzzle.map((row) => row.map((v) => v !== 0));
+      }
+
+      function setMessage(text, type = "") {
+        msgEl.textContent = text;
+        msgEl.className = `msg ${type}`.trim();
+      }
+
+      function selectCell(row, col) {
+        state.selected = { row, col };
+        draw();
+      }
+
+      function placeNumber(num) {
+        if (!state.selected) return;
+        const { row, col } = state.selected;
+        if (state.fixed[row][col]) return;
+        state.board[row][col] = num;
+        draw();
+        checkCompletion();
+      }
+
+      function clearSelected() {
+        if (!state.selected) return;
+        const { row, col } = state.selected;
+        if (state.fixed[row][col]) return;
+        state.board[row][col] = 0;
+        draw();
+      }
+
+      function findConflicts() {
+        const bad = new Set();
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const v = state.board[r][c];
+            if (!v) continue;
+            state.board[r][c] = 0;
+            const valid = isValid(state.board, r, c, v);
+            state.board[r][c] = v;
+            if (!valid) bad.add(`${r}-${c}`);
+          }
+        }
+        return bad;
+      }
+
+      function isBoardFull() {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (state.board[r][c] === 0) return false;
+          }
+        }
+        return true;
+      }
+
+      function isSolved() {
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            if (state.board[r][c] !== state.solution[r][c]) return false;
+          }
+        }
+        return true;
+      }
+
+      function updateHud() {
+        phaseEl.textContent = String(state.phase);
+        scoreEl.textContent = String(state.score);
+        bestEl.textContent = String(state.best);
+      }
+
+      function nextPhase() {
+        state.score += 20;
+        if (state.score > state.best) {
+          state.best = state.score;
+          localStorage.setItem("sudoku_best_score", String(state.best));
+        }
+        state.phase += 1;
+        updateHud();
+        setMessage("Great solve! +20 points. Moving to next phase...", "ok");
+        generatePuzzle();
+        state.selected = null;
+        draw();
+      }
+
+      function checkCompletion() {
+        if (!isBoardFull()) return;
+        if (isSolved()) {
+          nextPhase();
+        } else {
+          setMessage("Board is full, but there are mistakes.", "bad");
+        }
+      }
+
+      function checkBoard() {
+        const conflicts = findConflicts();
+        if (conflicts.size === 0) {
+          setMessage("No conflicts found right now.", "ok");
+        } else {
+          setMessage(`Found ${conflicts.size} conflicting cell(s).`, "bad");
+        }
+        draw(conflicts);
+      }
+
+      function draw(conflicts = new Set()) {
+        gridEl.innerHTML = "";
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const cell = document.createElement("button");
+            cell.type = "button";
+            cell.className = "cell";
+            const v = state.board[r][c];
+            cell.textContent = v ? String(v) : "";
+            if (state.fixed[r][c]) cell.classList.add("fixed");
+            if (state.selected && state.selected.row === r && state.selected.col === c) {
+              cell.classList.add("selected");
+            }
+            if (conflicts.has(`${r}-${c}`)) cell.classList.add("conflict");
+            if (c === 2 || c === 5) cell.classList.add("thick-r");
+            if (r === 2 || r === 5) cell.classList.add("thick-b");
+            cell.addEventListener("click", () => selectCell(r, c));
+            gridEl.appendChild(cell);
+          }
+        }
+      }
+
+      function buildNumberPad() {
+        numbersEl.innerHTML = "";
+        for (let n = 1; n <= 9; n++) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = String(n);
+          b.addEventListener("click", () => placeNumber(n));
+          numbersEl.appendChild(b);
+        }
+        const erase = document.createElement("button");
+        erase.type = "button";
+        erase.textContent = "X";
+        erase.title = "Clear selected cell";
+        erase.addEventListener("click", clearSelected);
+        numbersEl.appendChild(erase);
+      }
+
+      function startNewGame() {
+        state.phase = 1;
+        state.score = 0;
+        state.selected = null;
+        updateHud();
+        setMessage("New game started. Complete a board for +20 and next phase.");
+        generatePuzzle();
+        draw();
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (!state.selected) return;
+        if (/^[1-9]$/.test(e.key)) {
+          placeNumber(Number(e.key));
+        } else if (e.key === "Backspace" || e.key === "Delete" || e.key === "0") {
+          clearSelected();
+        }
+      });
+
+      btnNew.addEventListener("click", startNewGame);
+      btnCheck.addEventListener("click", checkBoard);
+      btnClear.addEventListener("click", clearSelected);
+
+      buildNumberPad();
+      startNewGame();
+    })();
+  </script>
+</body>
+</html>
